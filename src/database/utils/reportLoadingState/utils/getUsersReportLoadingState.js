@@ -12,7 +12,13 @@ var requredFields = {
   lastReportRequestTimestamp: 1,
 };
 
-var getUsersReportLoadingState = async () =>
-  await reportLoadingStateModel.find({}, { ...requredFields });
+var getUsersReportLoadingState = async () => {
+  var usersReportLoadingState = await reportLoadingStateModel.find(
+    { queueCapacity: { $gt: 0 } },
+    { ...requredFields },
+  );
+
+  return { usersReportLoadingState };
+};
 
 export default getUsersReportLoadingState;

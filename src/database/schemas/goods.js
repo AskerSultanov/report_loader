@@ -16,12 +16,12 @@ var skuSchema = new Schema(
     errorText: { type: String, requred: false },
     deleted: { type: Boolean, default: false },
   },
-  { _id: false },
+  { _id: false, autoIndex: false },
 );
 
 var goodsSchema = new Schema(
   {
-    userId: { type: String, required: true, unique: true },
+    userId: { type: String, required: true },
     listGoods: [{ type: skuSchema, required: true }],
   },
   { autoIndex: false },

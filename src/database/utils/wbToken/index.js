@@ -1,4 +1,4 @@
-import getToken from "./utils/getToken.js";
+import getWBToken from "./utils/getWBToken.js";
 import updateWBTokenLastUsedTimestamp from "./utils/updateWBTokenLastUsedTimestamp.js";
 
-export { getToken, updateWBTokenLastUsedTimestamp };
+export { getWBToken, updateWBTokenLastUsedTimestamp };

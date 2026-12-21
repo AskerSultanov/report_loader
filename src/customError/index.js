@@ -1,12 +1,3 @@
-class DatabaseConnectionError extends Error {
-  constructor(message) {
-    super(message);
-    this.status = 500;
-    this.message = "Database connection is not established";
-    this.name = this.constructor.name;
-  }
-}
-
 class WBAPIError extends Error {
   constructor(userId, status, message) {
     super(message);
@@ -17,14 +8,4 @@ class WBAPIError extends Error {
   }
 }
 
-class ReportNotFoundError extends Error {
-  constructor(userId, reportId, message) {
-    super(message);
-    this.status = 404;
-    this.userId = userId;
-    this.message = `the report with id ${reportId} the was not found`;
-    this.name = this.constructor.name;
-  }
-}
-
-export { WBAPIError, ReportNotFoundError, DatabaseConnectionError };
+export { WBAPIError };

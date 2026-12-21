@@ -1,11 +1,15 @@
-import { reportLoadingStateModel } from "../../../models/index.js";
+import {
+  reportLoadingStateModel,
+  abandonedReportPeriodsModel,
+} from "../../../models/index.js";
 
 var resetAbandonedReports = async (userId, session) => {
-  var sessionOptions = session ? { session } : {};
+  await abandonedReportPeriodsModel.deleteMany({ userId }, { session });
+
   await reportLoadingStateModel.updateOne(
     { userId },
     { $set: { abandonedReports: [] } },
-    { ...sessionOptions },
+    { session },
   );
 };
 export default resetAbandonedReports;

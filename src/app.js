@@ -18,7 +18,7 @@ var server;
   await runDB();
 })();
 
-serverEmitter.on("start", async () => {
+serverEmitter.on("start", () => {
   if (!server) {
     server = express();
 

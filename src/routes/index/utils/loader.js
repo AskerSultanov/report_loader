@@ -3,52 +3,53 @@ import checkTokenExpiry from "./checkTokenExpiry.js";
 import { dbClient } from "../../../database/index.js";
 import dbUtils from "../../../database/utils/index.js";
 import reportsProcessing from "./reportsProcessing.js";
-import { WBAPIError } from "../../../customError/index.js";
 import { logger, errorLogger } from "../../../logger.js";
+import { WBAPIError } from "../../../customError/index.js";
 import isLastRequestTooRecent from "./isLastRequestTooRecent.js";
 
 var MAX_FAILED_ATTEMPTS = 3;
 var FIVE_MIN_IN_MS = 300_000;
-var NEXT_REPORT_DELAY_MS = 65_000;
-var statusOfReportLoadingStop = true;
-var queueLengthNeedsIncrement = true;
-var nextReportDelay = async (delayMs) =>
-  new Promise((res) =>
+var NEXT_REPORT_DELAY_MS = 10_000;
+
+var nextReportDelay = async (delayMs) => {
+  return new Promise((res) =>
     delayMs ? setTimeout(res, delayMs) : setTimeout(res, NEXT_REPORT_DELAY_MS),
   );
+};
 
 var sessionOptions = { willRetryWrite: false, maxTimeMs: FIVE_MIN_IN_MS };
 
 var {
-  getReportsQueue,
-  updateReportsQueue,
   updateLastLoadedReport,
+  getNextReportsQueueItem,
   setLoadingProgressStatus,
+  returnReportPeriodToQueue,
   addReportToAbandonedReports,
   addReportToEmptyReportPeriods,
   updateReportLoadingStoppedStatus,
 } = dbUtils.reportLoadingStateModelUtils;
-var { getToken } = dbUtils.wbTokenModelUtils;
 
-var loader = async (userId, isServerStartupLoad = false) => {
+var { getWBToken } = dbUtils.wbTokenModelUtils;
+
+var loader = async (userId) => {
+  var stopReason = "";
   var queueIsEmpty = false;
   var tokenIsExpired = false;
   var isTokenMissing = false;
-  var loadingStopReason = "";
   var isFirstIterationOfLoop = true;
-
-  if (isServerStartupLoad) {
-    await nextReportDelay();
-  }
 
   while (true) {
     var dateFrom;
     var dateTo;
     var loadingStatus;
 
-    var session = await dbClient.startSession();
+    var session;
 
     try {
+      session = await dbClient.startSession();
+
+      console.log({ sessionID: session.id });
+
       await session.withTransaction(async () => {
         if (isFirstIterationOfLoop) {
           isFirstIterationOfLoop = false;
@@ -59,40 +60,30 @@ var loader = async (userId, isServerStartupLoad = false) => {
           await setLoadingProgressStatus(userId, loadingStatus, session);
         }
 
-        var { token } = await getToken(userId, session);
+        var { token } = await getWBToken(userId, session);
 
         if (!token) {
           isTokenMissing = true;
-          loadingStopReason = "isTokenMissing";
+          stopReason = "isTokenMissing";
 
-          await updateReportLoadingStoppedStatus(
-            userId,
-            statusOfReportLoadingStop,
-            loadingStopReason,
-            session,
-          );
+          await updateReportLoadingStoppedStatus(userId, stopReason, session);
         } else {
           var tokenPayload = parseJwt(token);
           tokenIsExpired = checkTokenExpiry(tokenPayload).isExpired;
 
           if (tokenIsExpired) {
-            loadingStopReason = "tokenIsExpired";
+            stopReason = "tokenIsExpired";
 
-            await updateReportLoadingStoppedStatus(
-              userId,
-              statusOfReportLoadingStop,
-              loadingStopReason,
-              session,
-            );
+            await updateReportLoadingStoppedStatus(userId, stopReason, session);
           } else {
             var {
-              report,
+              reportPeriod,
               queueLength,
               loadingInProgress,
               lastReportRequestTimestamp,
-            } = await getReportsQueue(userId, session);
+            } = await getNextReportsQueueItem(userId, session);
 
-            if (!report || queueLength < 1 || !loadingInProgress) {
+            if (!reportPeriod || !loadingInProgress) {
               queueIsEmpty = true;
             } else {
               if (queueLength === 1) {
@@ -105,61 +96,45 @@ var loader = async (userId, isServerStartupLoad = false) => {
                   NEXT_REPORT_DELAY_MS,
                 );
 
+                throw new Error("A");
+
                 if (needToDelay) {
                   await nextReportDelay(delayInMs);
                 }
 
-                dateFrom = report.dateFrom;
-                dateTo = report.dateTo;
+                dateFrom = reportPeriod.dateFrom;
+                dateTo = reportPeriod.dateTo;
 
-                var { lastLoadedReport, reportPeriodIsEmpty } =
-                  await reportsProcessing(
-                    userId,
-                    dateFrom,
-                    dateTo,
-                    token,
-                    session,
-                  );
+                var { loadedReport, reportIsEmpty } = await reportsProcessing(
+                  reportPeriod,
+                  token,
+                  session,
+                );
 
-                if (!reportPeriodIsEmpty) {
-                  await updateLastLoadedReport(
-                    userId,
-                    lastLoadedReport,
-                    session,
-                  );
+                if (reportIsEmpty) {
+                  var emptyPeriod = { userId, dateFrom, dateTo };
+
+                  await addReportToEmptyReportPeriods(emptyPeriod, session);
                 } else {
-                  await addReportToEmptyReportPeriods(
-                    userId,
-                    dateFrom,
-                    dateTo,
-                    session,
-                  );
+                  await updateLastLoadedReport(loadedReport, session);
                 }
               } catch (err) {
-                errorLogger.info({ userId, dateFrom, dateTo, err });
+                reportPeriod.failedCount = 3;
+
+                errorLogger.info({ userId, err });
 
                 if (err instanceof WBAPIError) {
                   queueIsEmpty = false;
 
-                  await updateReportsQueue(
-                    userId,
-                    { ...report },
-                    queueLengthNeedsIncrement,
-                    session,
-                  );
+                  await returnReportPeriodToQueue(reportPeriod, session);
                 } else {
-                  if (report.failedCount >= MAX_FAILED_ATTEMPTS) {
-                    await addReportToAbandonedReports(userId, report, session);
+                  if (reportPeriod.failedCount >= MAX_FAILED_ATTEMPTS) {
+                    await addReportToAbandonedReports(reportPeriod, session);
                   } else {
                     queueIsEmpty = false;
-                    var failedCount = report.failedCount + 1;
+                    reportPeriod.failedCount += 1;
 
-                    await updateReportsQueue(
-                      userId,
-                      { ...report, failedCount },
-                      queueLengthNeedsIncrement,
-                      session,
-                    );
+                    await returnReportPeriodToQueue(reportPeriod, session);
                   }
                 }
               }
@@ -174,14 +149,16 @@ var loader = async (userId, isServerStartupLoad = false) => {
         }
       }, sessionOptions);
     } catch (err) {
-      errorLogger.info({ userId, dateFrom, dateTo, err });
+      errorLogger.info({ userId, err });
 
-      queueIsEmpty = false;
+      if (err.name.startsWith("Mongo")) {
+        break;
+      }
     } finally {
-      if (session) {
-        if (session?.inTransaction()) {
-          await session.endSession();
-        }
+      try {
+        await session?.endSession();
+      } catch (err) {
+        logger.error({ userId, err });
       }
     }
 

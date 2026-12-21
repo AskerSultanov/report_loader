@@ -1,81 +1,44 @@
 import { logger } from "../logger.js";
-import getClientOptions from "./getClientOptions.js";
-import { serverEmitter, databaseEmitter } from "../customEvent/index.js";
-
-var MAX_DELAY_MS = 60_000;
-var INITIAL_DELAY_MS = 1_000;
+import { serverEmitter } from "../customEvent/index.js";
 
 var eventsConfigured = false;
 var isReconnecting = false;
-var reconnectAttempts = 0;
-var currentDelay = INITIAL_DELAY_MS;
-var reconnectTimer = null;
-
-var clearReconnectTimer = () => {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
-  }
-};
-
-var resetReconnectState = () => {
-  isReconnecting = false;
-  reconnectAttempts = 0;
-  currentDelay = INITIAL_DELAY_MS;
-  clearReconnectTimer();
-};
-
-var scheduleReconnect = (dbInstance) => {
-  if (isReconnecting) return;
-
-  isReconnecting = true;
-  serverEmitter.emit("close");
-
-  var tryConnect = async () => {
-    if (!isReconnecting) return;
-
-    reconnectAttempts += 1;
-
-    logger.info({ reconnectAttempts });
-
-    try {
-      await dbInstance.connect(process.env.MONGO_URI, getClientOptions());
-    } catch (err) {
-      logger.fatal(`Reconnect attempt failed: ${err?.message || err}`);
-
-      currentDelay = Math.min(currentDelay * 2, MAX_DELAY_MS);
-      reconnectTimer = setTimeout(tryConnect, currentDelay);
-    }
-  };
-
-  reconnectTimer = setTimeout(tryConnect, 300);
-};
 
 var setupDbEvents = (dbInstance) => {
-  if (eventsConfigured) return;
+  if (eventsConfigured) {
+    return;
+  }
+
   eventsConfigured = true;
 
   dbInstance.connection.on("error", (err) => {
-    logger.fatal(`mongoose connection error: ${err?.message || err}`);
+    isReconnecting = true;
+
+    var msg = "DB connection error: " + err.message;
+    logger.fatal(msg);
   });
 
   dbInstance.connection.on("disconnected", () => {
-    logger.warn("---------- DB DISCONNECTED ----------");
-    scheduleReconnect(dbInstance);
+    isReconnecting = true;
+
+    serverEmitter.emit("close");
+
+    var msg = "---------- DB DISCONNECTED ----------";
+    logger.warn(msg);
   });
 
   dbInstance.connection.on("connected", () => {
     if (isReconnecting) {
-      logger.info("---------- DB RECONNECTED ----------");
-    } else {
-      logger.info("---------- DB CONNECTED ----------");
-    }
-    resetReconnectState();
-  });
+      var msg = "---------- DB RECONNECTED ----------";
+      logger.info(msg);
 
-  databaseEmitter.on("connection_error", () => {
-    logger.fatal("---------- DB CONNECTION ERROR ----------");
-    scheduleReconnect(dbInstance);
+      isReconnecting = false;
+      serverEmitter.emit("start");
+    } else {
+      var msg = "---------- DB CONNECTED ----------";
+
+      logger.info(msg);
+    }
   });
 };
 

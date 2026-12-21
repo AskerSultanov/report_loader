@@ -2,15 +2,16 @@ import { reportLoadingStateModel } from "../../../models/index.js";
 
 var updateReportLoadingStoppedStatus = async (
   userId,
-  newStatus,
-  loadingStopReason = "",
+  reason,
   session,
+  newStatus = true,
 ) => {
-  var sessionOptions = session ? { session } : {};
   await reportLoadingStateModel.updateOne(
     { userId },
-    { $set: { isReportLoadingIsStopped: newStatus, loadingStopReason } },
-    { ...sessionOptions },
+    {
+      $set: { isReportLoadingIsStopped: newStatus, loadingStopReason: reason },
+    },
+    { session },
   );
 };
 

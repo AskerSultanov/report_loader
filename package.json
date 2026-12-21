@@ -1,7 +1,7 @@
 {
-  "name": "poligon",
+  "name": "report_loader",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "app.js",
   "scripts": {
     "start": "node --watch --env-file=.env src/app.js"
   },

@@ -1,4 +1,5 @@
 import loader from "../utils/loader.js";
+import { dbClient } from "../../../database/index.js";
 import dbUtils from "../../../database/utils/index.js";
 
 var { addAbandonedReportsToQueue } = dbUtils.reportLoadingStateModelUtils;
@@ -8,9 +9,23 @@ var resumeAbandonedReportsLoading = async (req, res) => {
 
   var { userId } = req.body;
 
-  await addAbandonedReportsToQueue(userId).then(() =>
-    setTimeout(() => loader(userId), 3000),
-  );
+  var session = await dbClient.startSession();
+
+  try {
+    await session.withTransaction(async () => {
+      await addAbandonedReportsToQueue(userId, session).then(() =>
+        setTimeout(() => {
+          loader(userId);
+        }, 3000),
+      );
+    });
+  } catch (err) {
+    errorLogger.info({ userId, err });
+  } finally {
+    if (session && session?.inTransaction()) {
+      await session?.endSession();
+    }
+  }
 };
 
 export default resumeAbandonedReportsLoading;

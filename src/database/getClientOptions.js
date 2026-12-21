@@ -24,6 +24,8 @@ var getClientOptions = () => {
     serverSelectionTimeoutMS: 5000,
     authSource: process.env.MONGO_AUTH_DB,
     authMechanism: process.env.MONGO_AUTH_MECHANISM || "SCRAM-SHA-1",
+    serverSelectionTimeoutMS: 30000,
+    heartbeatFrequencyMS: 10000,
   };
 
   return options;

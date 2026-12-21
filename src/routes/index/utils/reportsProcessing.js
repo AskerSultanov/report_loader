@@ -6,42 +6,24 @@ import getReportTargetYearAndMonth from "./getReportTargetYearAndMonth.js";
 
 var selectedFields = ["listGoods.id", "listGoods.skuName"];
 
-var monthList = [
-  "январь",
-  "февраль",
-  "марта",
-  "апрель",
-  "май",
-  "июнь",
-  "июль",
-  "август",
-  "сентябрь",
-  "октябрь",
-  "ноябрь",
-  "декабрь",
-];
-
 var { createReport } = dbUtils.reportModelUtils;
 var { updateWBTokenLastUsedTimestamp } = dbUtils.wbTokenModelUtils;
 var { getListGoodsFromDb, saveNewSkusToDb } = dbUtils.goodsModelUtils;
 var { addNewUserTaxSetting, updateTaxSettings } = dbUtils.taxSettingModelUtils;
 var { updateLastReportRequestTimestamp } = dbUtils.reportLoadingStateModelUtils;
 
-var reportsProcessing = async (userId, dateFrom, dateTo, token, session) => {
-  var lastLoadedReport = {};
+var reportsProcessing = async (reportPeriod, token, session) => {
+  var { userId, dateFrom, dateTo } = reportPeriod;
+
+  var loadedReport = {};
   var startYear = +dateFrom.split("-")[0];
   var endYear = +dateTo.split("-")[0];
   var isCrossYearPeriod = startYear !== endYear;
 
-  var { reports, reportPeriodIsEmpty } = await wbapi.getReports(
-    userId,
-    dateFrom,
-    dateTo,
-    token,
-  );
+  var { reports, reportIsEmpty } = await wbapi.getReports(reportPeriod, token);
 
-  if (reportPeriodIsEmpty) {
-    return { lastLoadedReport, reportPeriodIsEmpty };
+  if (reportIsEmpty) {
+    return { loadedReport, reportIsEmpty };
   }
 
   await updateWBTokenLastUsedTimestamp(userId, session);
@@ -49,7 +31,8 @@ var reportsProcessing = async (userId, dateFrom, dateTo, token, session) => {
 
   var reportSkus = [];
   var updatedTaxSettings = [];
-  var { reportId } = reports.weeklyFinancialReport[0];
+  var reportId = reports.weeklyFinancialReport[0].reportId;
+
   var { targetYear, targetMonthIndex } = getReportTargetYearAndMonth(
     dateFrom,
     dateTo,
@@ -57,6 +40,7 @@ var reportsProcessing = async (userId, dateFrom, dateTo, token, session) => {
 
   for (var year = startYear; year <= endYear; year++) {
     var { taxSetting } = await addNewUserTaxSetting(userId, year, session);
+
     var { skus, recalculatedTaxSettings } = await processReportSkus(
       reports,
       taxSetting,
@@ -69,7 +53,7 @@ var reportsProcessing = async (userId, dateFrom, dateTo, token, session) => {
   }
 
   if (!reportSkus.length) {
-    return { lastLoadedReport, reportPeriodIsEmpty: true };
+    return { loadedReport, reportIsEmpty: true };
   }
 
   var basicReportData = {};
@@ -107,15 +91,16 @@ var reportsProcessing = async (userId, dateFrom, dateTo, token, session) => {
     }
   }
 
-  lastLoadedReport = {
+  loadedReport = {
+    userId,
     reportId,
     dateFrom,
     dateTo,
-    month: monthList[targetMonthIndex],
     year: targetYear,
+    monthIndex: targetMonthIndex,
   };
 
-  return { lastLoadedReport, reportPeriodIsEmpty: !reportSkus.length };
+  return { loadedReport, reportIsEmpty: false };
 };
 
 export default reportsProcessing;

@@ -1,13 +1,24 @@
-import { reportLoadingStateModel } from "../../../models/index.js";
+import {
+  reportLoadingStateModel,
+  reportPeriodsQueueModel,
+} from "../../../models/index.js";
 
 var pushToReportsQueue = async (userId, periods, session) => {
+  periods.forEach((item) => (item.userId = userId));
+
+  var savedReportPeriods = await reportPeriodsQueueModel.insertMany(periods, {
+    session,
+  });
+
+  var objectIds = savedReportPeriods.map(({ _id }) => _id);
+
   await reportLoadingStateModel.updateOne(
     { userId },
     {
-      $push: { reportsQueue: { $each: [...periods] } },
-      $inc: { queueLength: periods.length, queueCapacity: periods.length },
+      $push: { reportsQueue: objectIds },
+      $inc: { queueCapacity: periods.length },
     },
-    { session: session },
+    { session },
   );
 };
 

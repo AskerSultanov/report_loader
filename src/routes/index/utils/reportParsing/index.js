@@ -10,25 +10,26 @@ import getWeeklyFinancialReportByYear from "./getWeeklyFinancialReportByYear.js"
 import getSkuNamesFromWeeklyFinancialReport from "./getSkuNamesFromWeeklyFinancialReport.js";
 
 var processReportSkus = async (reports, taxSettings, isCrossYearPeriod) => {
+  var { year, taxRate } = taxSettings;
   var recalculatedTaxSettings = { ...taxSettings };
 
   var { weeklyFinancialReport, paidStorageReport, advertisingReport } = reports;
 
   var { storageReportByYear } = getPaidStorageReportByYear(
     paidStorageReport,
-    taxSettings.year,
+    year,
     isCrossYearPeriod,
   );
 
   var { advertisingReportByYear } = getAdvertisingReportByYear(
     advertisingReport,
-    taxSettings.year,
+    year,
     isCrossYearPeriod,
   );
 
   var { weeklyFinancialReportByYear } = getWeeklyFinancialReportByYear(
     weeklyFinancialReport,
-    taxSettings.year,
+    year,
     isCrossYearPeriod,
   );
 
@@ -37,9 +38,11 @@ var processReportSkus = async (reports, taxSettings, isCrossYearPeriod) => {
   var reportTotals = {};
 
   reportTotals.totalSold = calc.total.sold(weeklyFinancialReportByYear);
+
   reportTotals.totalStorageCost = calc.total.storageCost(
     weeklyFinancialReportByYear,
   );
+
   reportTotals.totalAdvertisingCosts = calc.total.advertisingCosts(
     advertisingReportByYear,
   );
@@ -48,6 +51,8 @@ var processReportSkus = async (reports, taxSettings, isCrossYearPeriod) => {
 
   var { skuNamesFromWeeklyFinancialReport } =
     getSkuNamesFromWeeklyFinancialReport(weeklyFinancialReportByYear);
+
+  var countOfNames = skuNamesFromWeeklyFinancialReport.length;
 
   for (var name of skuNamesFromWeeklyFinancialReport) {
     var skuFilteredReport = weeklyFinancialReportByYear.filter(
@@ -58,17 +63,14 @@ var processReportSkus = async (reports, taxSettings, isCrossYearPeriod) => {
       parsedPaidStorageReport.find((item) => item.name === name)
         ?.skuStorageCost || 0;
 
-    var { skuByYear } = getSkuByYear(
-      skuFilteredReport,
-      recalculatedTaxSettings.year,
-    );
+    var { skuByYear } = getSkuByYear(skuFilteredReport, year);
 
     var sku = await parseSku(
       name,
-      skuNamesFromWeeklyFinancialReport.length,
+      countOfNames,
       skuByYear,
       skuStorageCost,
-      taxSettings.taxRate,
+      taxRate,
       reportTotals,
     );
 

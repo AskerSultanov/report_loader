@@ -1,30 +1,51 @@
 import loader from "../utils/loader.js";
+import { dbClient } from "../../../database/index.js";
 import dbUtils from "../../../database/utils/index.js";
 
-var loadingStopReason = "";
-var statusOfReportLoadingStop = false;
+var status = false;
+var stopReason = "";
 
 var { getUserReportLoadingState, updateReportLoadingStoppedStatus } =
   dbUtils.reportLoadingStateModelUtils;
 
 var resumeReportLoading = async (req, res) => {
-  var { userId } = req.body;
-
-  var user = await getUserReportLoadingState(userId);
-
   res.sendStatus(202);
 
-  if (!user.isReportLoadingIsStopped) {
-    return;
+  var { userId } = req.body;
+
+  var session = await dbClient.startSession();
+
+  try {
+    var { needToCallLoader } = await session.withTransaction(async () => {
+      var { reportLoadingState } = await getUserReportLoadingState(
+        userId,
+        session,
+      );
+
+      if (!reportLoadingState.isReportLoadingIsStopped) {
+        return { needToCallLoader: false };
+      }
+
+      await updateReportLoadingStoppedStatus(
+        userId,
+        stopReason,
+        session,
+        status,
+      );
+
+      return { needToCallLoader: true };
+    });
+
+    if (needToCallLoader) {
+      loader(userId);
+    }
+  } catch (err) {
+    errorLogger.info({ userId, err });
+  } finally {
+    if (session && session?.inTransaction()) {
+      await session?.endSession();
+    }
   }
-
-  await updateReportLoadingStoppedStatus(
-    userId,
-    statusOfReportLoadingStop,
-    loadingStopReason,
-  );
-
-  await loader(userId);
 };
 
 export default resumeReportLoading;

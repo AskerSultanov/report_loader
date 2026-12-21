@@ -9,7 +9,7 @@ import reportsProcessing from "../utils/reportsProcessing.js";
 import reportPeriods from "../../../dateUtils/reportPeriods.js";
 import isLastRequestTooRecent from "../utils/isLastRequestTooRecent.js";
 import freshReportPeriodIndexIsInvalid from "../utils/freshReportPeriodIndexIsInvalid.js";
-import filteringOfRequiredReportPeriods from "../utils/filteringOfRequiredReportPeriods.js";
+import filteringOfRequiredPeriods from "../utils/filteringOfRequiredPeriods.js";
 import { getLastMondayFromCurrentMonth } from "../../../dateUtils/getLastMondayFromCurrentMonth.js";
 
 var MAX_FAILED_ATTEMPTS = 5;
@@ -26,7 +26,7 @@ var {
   updateLastReportRequestTimestamp,
 } = dbUtils.reportLoadingStateModelUtils;
 
-var { getToken } = dbUtils.wbTokenModelUtils;
+var { getWBToken } = dbUtils.wbTokenModelUtils;
 var { getBasicReportsData } = dbUtils.reportModelUtils;
 
 var loadFreshReports = async (req, res, next) => {
@@ -50,7 +50,7 @@ var loadFreshReports = async (req, res, next) => {
 
     try {
       await session.withTransaction(async () => {
-        var { token } = await getToken(userId, session);
+        var { token } = await getWBToken(userId, session);
 
         if (!token) {
           var loadingStopReason = "isTokenMissing";
@@ -98,14 +98,13 @@ var loadFreshReports = async (req, res, next) => {
               nextReportPeriodIndex = freshReportPeriodIndex;
             }
 
-            var { filteredRequiredReportPeriods } =
-              filteringOfRequiredReportPeriods(
-                user,
-                [reportPeriodToLoad],
-                basicReportData,
-              );
+            var { filteredReportPeriods } = filteringOfRequiredPeriods(
+              user,
+              [reportPeriodToLoad],
+              basicReportData,
+            );
 
-            if (filteredRequiredReportPeriods.length) {
+            if (filteredReportPeriods.length) {
               if (!user.loadingInProgress) {
                 try {
                   var { dateFrom, dateTo } = reportPeriodToLoad;
@@ -136,13 +135,8 @@ var loadFreshReports = async (req, res, next) => {
                       session,
                     );
                   } else {
-                    await addReportToEmptyReportPeriods(
-                      userId,
-                      freshReportPeriodIndex,
-                      dateFrom,
-                      dateTo,
-                      session,
-                    );
+                    var emptyPeriod = { userId, dateFrom, dateTo };
+                    await addReportToEmptyReportPeriods(emptyPeriod, session);
                   }
                 } catch (err) {
                   errorLogger({ userId, err });
@@ -176,8 +170,8 @@ var loadFreshReports = async (req, res, next) => {
     } catch (err) {
       errorLogger.info({ userId, err });
     } finally {
-      if (session) {
-        await session.endSession();
+      if (session && session?.inTransaction()) {
+        await session?.endSession();
       }
     }
 

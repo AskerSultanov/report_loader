@@ -1,33 +1,35 @@
-import { dbClient } from "../../../index.js";
-import { reportLoadingStateModel } from "../../../models/index.js";
+import {
+  reportLoadingStateModel,
+  reportPeriodsQueueModel,
+  abandonedReportPeriodsModel,
+} from "../../../models/index.js";
 
-var addAbandonedReportsToQueue = async (userId) => {
-  var session = await dbClient.startSession();
+var addAbandonedReportsToQueue = async (userId, session) => {
+  var abandonedReports = await abandonedReportPeriodsModel.find(
+    { userId },
+    { _id: 1, __v: 0 },
+    { session },
+  );
 
-  await session.withTransaction(async () => {
-    var { abandonedReports } = await reportLoadingStateModel.findOne(
-      { userId },
-      { abandonedReports: 1 },
-      { session: session },
-    );
+  await abandonedReportPeriodsModel.deleteMany({ userId }, { session });
+  
+  await reportPeriodsQueueModel.insertMany(abandonedReports, { session });
 
-    abandonedReports.forEach((item) => (item.failedCount = 0));
+  var abandonedReportsObjectIds = abandonedReports.map(({ _id }) => _id);
 
-    if (abandonedReports.length) {
-      var result = await reportLoadingStateModel.updateOne(
-        { userId },
-        {
-          $set: { abandonedReports: [], loadingInProgress: true },
-          $push: { reportsQueue: { $each: [...abandonedReports] } },
-          $inc: {
-            queueLength: abandonedReports.length,
-            queueCapacity: abandonedReports.length,
-          },
-        },
-        { session: session },
-      );
-    }
-  });
+  await reportLoadingStateModel.updateOne(
+    { userId },
+    {
+      $set: { abandonedReports: [] },
+      $push: { reportsQueue: abandonedReportsObjectIds },
+      $inc: {
+        queueCapacity: abandonedReports.length,
+      },
+    },
+    {
+      session,
+    },
+  );
 };
 
 export default addAbandonedReportsToQueue;

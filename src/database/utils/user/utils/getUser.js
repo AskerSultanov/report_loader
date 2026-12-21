@@ -9,6 +9,6 @@ var getUser = async (userId, session) => {
     { ...sessionOpt },
   );
 
-  return user;
+  return { user };
 };
 export default getUser;

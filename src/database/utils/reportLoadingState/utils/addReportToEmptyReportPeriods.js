@@ -1,17 +1,17 @@
-import { reportLoadingStateModel } from "../../../models/index.js";
+import {
+  reportLoadingStateModel,
+  emptyReportPeriodsModel,
+} from "../../../models/index.js";
 
-var addReportToEmptyReportPeriods = async (
-  userId,
-  dateFrom,
-  dateTo,
-  session,
-) => {
-  var sessionOptions = session ? { session } : {};
+var addReportToEmptyReportPeriods = async (emptyPeriod, session) => {
+  var { _id } = await emptyReportPeriodsModel.insertOne(emptyPeriod, {
+    session,
+  });
 
   await reportLoadingStateModel.updateOne(
-    { userId },
-    { $push: { emptyReportPeriods: { dateFrom, dateTo } } },
-    { ...sessionOptions },
+    { userId: emptyPeriod.userId },
+    { $push: { emptyReportPeriods: _id } },
+    { session },
   );
 };
 

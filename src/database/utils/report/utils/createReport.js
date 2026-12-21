@@ -11,9 +11,7 @@ var createReport = async (basicReportData, skus, session) => {
 
   basicReportData.skus = skuObjectIds;
 
-  return await basicReportDataModel.insertOne(basicReportData, {
-    session,
-  });
+  await basicReportDataModel.insertOne(basicReportData, { session });
 };
 
 export default createReport;

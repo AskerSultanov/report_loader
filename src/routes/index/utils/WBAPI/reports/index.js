@@ -5,49 +5,61 @@ import getWeeklyFinancialReportFromWBAPI from "./getWeeklyFinancialReportFromWBA
 import checkPaidStorageReportCreationStatus from "./checkPaidStorageReportCreationStatus.js";
 import getPaidStorageReportByTaskIdFromWBAPI from "./getPaidStorageReportByTaskIdFromWBAPI.js";
 
-// import reports from "./reports.js";
+import reports from "./reports.js";
 
-var getReports = async (userId, dateFrom, dateTo, token) => {
-  var reportPeriodIsEmpty = false;
+var count = 0;
 
-  var { taskId } = await createPaidStorageReportTask(
-    dateFrom,
-    dateTo,
-    token,
-    userId,
-  );
-  var { statusIsDone } = await checkPaidStorageReportCreationStatus(
-    taskId,
-    token,
-    userId,
-  );
+var getReports = async (reportPeriod, token) => {
+  var reportIsEmpty = false;
+  var { userId, dateFrom, dateTo } = reportPeriod;
 
-  if (!statusIsDone) {
-    throw new WBAPIError(
-      userId,
-      304,
-      "can not create paid storage report task",
-    );
-  }
+  // var { taskId } = await createPaidStorageReportTask(
+  //   dateFrom,
+  //   dateTo,
+  //   token,
+  //   userId,
+  // );
+  // var { statusIsDone } = await checkPaidStorageReportCreationStatus(
+  //   taskId,
+  //   token,
+  //   userId,
+  // );
 
-  var [weeklyFinancialReport, paidStorageReport, advertisingReport] =
-    await Promise.all([
-      getWeeklyFinancialReportFromWBAPI(dateFrom, dateTo, token, userId),
-      getPaidStorageReportByTaskIdFromWBAPI(taskId, token, userId),
-      getAdvertisingCostsReportFromWBAPI(dateFrom, dateTo, token, userId),
-    ]);
+  // if (!statusIsDone) {
+  //   throw new WBAPIError(
+  //     userId,
+  //     304,
+  //     "can not create paid storage report task",
+  //   );
+  // }
 
-  if (
-    [weeklyFinancialReport, paidStorageReport, advertisingReport].every(
-      (i) => !i.length,
-    )
-  ) {
-    reportPeriodIsEmpty = true;
-  }
+  // var [weeklyFinancialReport, paidStorageReport, advertisingReport] =
+  //   await Promise.all([
+  //     getWeeklyFinancialReportFromWBAPI(dateFrom, dateTo, token, userId),
+  //     getPaidStorageReportByTaskIdFromWBAPI(taskId, token, userId),
+  //     getAdvertisingCostsReportFromWBAPI(dateFrom, dateTo, token, userId),
+  //   ]);
 
-  var reports = { weeklyFinancialReport, paidStorageReport, advertisingReport };
+  // if (
+  //   [weeklyFinancialReport, paidStorageReport, advertisingReport].every(
+  //     (i) => !i.length,
+  //   )
+  // ) {
+  //   reportIsEmpty = true;
+  // }
 
-  return { reports, reportPeriodIsEmpty };
+  // var reports = { weeklyFinancialReport, paidStorageReport, advertisingReport };
+
+  reports.weeklyFinancialReport[0].reportId = Math.random();
+  reports.weeklyFinancialReport.forEach((item) => {
+    item.dateFrom = dateFrom;
+    item.dateTo = dateTo;
+    item.saleDt = dateFrom;
+  });
+
+  count++;
+
+  return { reports, reportIsEmpty };
 };
 
 export default getReports;

@@ -47,7 +47,7 @@ skuSchema.index(
 );
 
 basicReportDataSchema.pre("deleteOne", async (next) => {
-  await skuS
+  await skuS;
 });
 
 export default skuSchema;
